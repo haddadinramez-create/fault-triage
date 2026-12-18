@@ -79,9 +79,44 @@ NOTES
 - Match codes exactly, after trimming spaces.
 
 OUTPUT
-Return a table with these columns:
-vehicle_alert_code | message_text | tag | reason | fix path
-"Reason" says which rule matched (the code, or the keyword found).
-Sort the table by tag: Safety urgent first, then Soon, then Routine, then No action.
-End with a count of rows in each tag.
+Do not return a table. Return a JSON array of records that validate against
+this Pydantic model. Tags and fix paths are fixed values: use only the strings
+below, exactly as written. Leave NO ACTION rows out of the array.
+
+    from enum import Enum
+    from pydantic import BaseModel, ConfigDict, Field
+
+    class UrgencyTag(str, Enum):
+        SAFETY_URGENT = "safety_urgent"
+        SOON = "soon"
+        ROUTINE = "routine"
+
+    class FixPath(str, Enum):
+        TOW_SAME_DAY = "tow_same_day"                       # safety_urgent
+        SERVICE_CENTER_THIS_WEEK = "service_center_this_week" # soon
+        MOBILE_TECH_DRIVEWAY = "mobile_tech_driveway"       # routine, part
+        REMOTE_SOFTWARE_FIX = "remote_software_fix"         # routine, software
+
+    SAFETY_URGENT_CODES = {"ABS_w002", "EPAS_w202", "EPAS_a191",
+                           "BRK_w003", "BRK_a001", "ESP_w003"}
+
+    class TriagedFault(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        vehicle_alert_code: str = Field(min_length=1)   # "NONE" if blank
+        message_text: str = Field(min_length=1)
+        tag: UrgencyTag
+        fix_path: FixPath
+
+Every field is required, and no other fields are allowed. The fix_path must
+belong to the tag: safety_urgent -> tow_same_day, soon ->
+service_center_this_week, routine -> mobile_tech_driveway or
+remote_software_fix. Any record that breaks these rules is invalid.
+
+Example:
+[
+  {"vehicle_alert_code": "ESP_w003", "message_text": "Stability control unavailable",
+   "tag": "safety_urgent", "fix_path": "tow_same_day"},
+  {"vehicle_alert_code": "UI_a004", "message_text": "Screen settings not saved",
+   "tag": "routine", "fix_path": "remote_software_fix"}
+]
 ```
