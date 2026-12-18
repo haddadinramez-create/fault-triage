@@ -33,6 +33,29 @@ TriagedFault(vehicle_alert_code="UI_a004", message_text="Screen frozen",
 # ValidationError: fix_path 'tow_same_day' is not allowed for tag 'routine'
 ```
 
+## API key
+
+The OpenRouter key goes in a `.env` file in the repo's top folder, which git
+ignores, so the key never shows up in the code or on GitHub.
+
+```sh
+cp .env.example .env
+```
+
+Then edit `.env` so it holds one line, with no quotes or spaces:
+
+```
+OPENROUTER_API_KEY=sk-or-your-key
+```
+
+Code reads it by name:
+
+```python
+from fault_triage.config import openrouter_api_key
+
+key = openrouter_api_key()  # loads .env, then os.getenv("OPENROUTER_API_KEY")
+```
+
 ## Tests
 
 ```sh
