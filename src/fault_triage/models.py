@@ -50,8 +50,6 @@ class FaultMessage(BaseModel):
 
     vehicle_alert_code: str = Field(min_length=1)
     message_text: str = Field(min_length=1)
-    # Optional description of the fault id, such as "Suspension clunk".
-    id_description: str | None = None
 
 
 class TriagedFault(FaultMessage):

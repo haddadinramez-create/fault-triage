@@ -20,12 +20,6 @@ def test_valid_record_is_accepted():
     assert rec.fix_path is FixPath.TOW_SAME_DAY
 
 
-def test_id_description_is_optional():
-    assert TriagedFault(**VALID).id_description is None
-    rec = TriagedFault(**VALID, id_description="Brake pressure low")
-    assert rec.id_description == "Brake pressure low"
-
-
 @pytest.mark.parametrize("field", list(VALID))
 def test_missing_field_is_rejected(field):
     data = {k: v for k, v in VALID.items() if k != field}
@@ -132,27 +126,21 @@ def test_missing_code_with_brake_text_is_recorded_as_none():
 
 
 @pytest.mark.parametrize(
-    "desc",
+    "text",
     ["Suspension clunk", "Front suspension noise", "Range drop", "Reduced range overnight"],
 )
-def test_drivable_id_description_is_soon(desc):
+def test_drivable_message_text_is_soon(text):
     for code in ["XYZ_w999", "NONE", "HVAC_w003"]:
-        rec = triage(code, "Fault logged", desc)
+        rec = triage(code, text)
         assert (rec.tag, rec.fix_path) == (
             UrgencyTag.SOON,
             FixPath.SERVICE_CENTER_THIS_WEEK,
         )
-        assert rec.id_description == desc
 
 
-def test_brake_or_steering_in_id_description_is_safety_urgent():
-    rec = triage("MSG-10037", "Fault logged", "Steering rack clunk")
-    assert rec.tag is UrgencyTag.SAFETY_URGENT
+def test_brake_or_steering_beats_drivable_wording():
+    assert triage("MSG-10037", "Steering rack clunk").tag is UrgencyTag.SAFETY_URGENT
 
 
-def test_safety_code_beats_drivable_description():
-    assert triage("ESP_w003", "Fault logged", "Range drop").tag is UrgencyTag.SAFETY_URGENT
-
-
-def test_unrelated_id_description_changes_nothing():
-    assert triage("XYZ_w999", "Something odd", "Cabin light flicker") is None
+def test_safety_code_beats_drivable_wording():
+    assert triage("ESP_w003", "Range drop").tag is UrgencyTag.SAFETY_URGENT

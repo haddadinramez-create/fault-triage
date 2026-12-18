@@ -2,10 +2,9 @@
 
 Rules are checked in order and the first match wins:
 
-1. Safety urgent: the code is in SAFETY_URGENT_CODES, or message_text or
-   id_description mentions brakes or steering in any form (brake, braking,
-   steer, steering, ...).
-2. Soon: the code is in SOON_CODES, or id_description describes a drivable
+1. Safety urgent: the code is in SAFETY_URGENT_CODES, or message_text mentions
+   brakes or steering in any form (brake, braking, steer, steering, ...).
+2. Soon: the code is in SOON_CODES, or message_text describes a drivable
    fault such as a suspension clunk or a range drop.
 3. Routine: the code is in ROUTINE_CODES. A software problem gets a remote fix,
    anything else gets a mobile tech at the driveway. Software means the code
@@ -28,7 +27,7 @@ SOON_CODES = frozenset({"MSG-10037", "MSG-10008"})
 # Comfort or convenience items.
 ROUTINE_CODES = frozenset({"HVAC_w003", "CP_a004", "UI_a004", "WIP_w001"})
 
-# id_description wording for drivable faults.
+# message_text wording for drivable faults.
 DRIVABLE_KEYWORDS = re.compile(
     r"(suspension|clunk\w*|\brange\s+(drop\w*|loss|reduc\w*|decreas\w*)|"
     r"(reduced|lower|lost)\s+range)",
@@ -53,30 +52,19 @@ def _is_software(msg: FaultMessage) -> bool:
     )
 
 
-def triage(
-    vehicle_alert_code: str | None,
-    message_text: str,
-    id_description: str | None = None,
-) -> TriagedFault | None:
+def triage(vehicle_alert_code: str | None, message_text: str) -> TriagedFault | None:
     """Return the triaged record for one fault message.
 
     Returns None (no action) when the code matches no list and the text does
     not mention brakes or steering.
     """
     code_in = (vehicle_alert_code or "").strip() or NO_CODE
-    msg = FaultMessage(
-        vehicle_alert_code=code_in,
-        message_text=message_text,
-        id_description=(id_description or "").strip() or None,
-    )
+    msg = FaultMessage(vehicle_alert_code=code_in, message_text=message_text)
     code = msg.vehicle_alert_code
-    desc = msg.id_description or ""
 
-    if code in SAFETY_URGENT_CODES or SAFETY_KEYWORDS.search(
-        f"{msg.message_text} {desc}"
-    ):
+    if code in SAFETY_URGENT_CODES or SAFETY_KEYWORDS.search(msg.message_text):
         tag, fix = UrgencyTag.SAFETY_URGENT, FixPath.TOW_SAME_DAY
-    elif code in SOON_CODES or DRIVABLE_KEYWORDS.search(desc):
+    elif code in SOON_CODES or DRIVABLE_KEYWORDS.search(msg.message_text):
         tag, fix = UrgencyTag.SOON, FixPath.SERVICE_CENTER_THIS_WEEK
     elif code in ROUTINE_CODES:
         tag = UrgencyTag.ROUTINE
@@ -88,4 +76,6 @@ def triage(
     else:
         return None
 
-    return TriagedFault(**msg.model_dump(), tag=tag, fix_path=fix)
+    return TriagedFault(
+        vehicle_alert_code=code, message_text=msg.message_text, tag=tag, fix_path=fix
+    )
