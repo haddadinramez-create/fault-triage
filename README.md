@@ -35,7 +35,7 @@ TriagedFault(vehicle_alert_code="UI_a004", message_text="Screen frozen",
 
 ## Overnight batch sort
 
-`scripts/sort_overnight.py` sorts every fault message in an Excel file with
+`scripts/sort_overnight.py` sorts every fault message in an Excel or CSV file with
 these rules. It reads the first sheet of each file, which needs a
 `vehicle_alert_code` column and a `message_text` column (header case and
 spaces do not matter). Each row is checked with the Pydantic model, and a bad
@@ -49,8 +49,11 @@ pip install -e .
 python scripts\sort_overnight.py "Input file"
 ```
 
-The input can be one `.xlsx` file or a folder of them. With no input given,
-the script reads the `Input file` folder at the repo root. Use `-o` to choose
+The input can be one Excel (`.xlsx`, `.xlsm`, `.xls`) or CSV file, or a folder
+of them. The format is read from the file's content, so it works when Windows
+hides the extension or the file has none. If a folder has no usable file, the
+error lists the files it did see. With no input given, the script reads the
+`Input file` folder at the repo root. Use `-o` to choose
 the output path. The default is `sorted_overnight.xlsx` in the current folder.
 
 The output workbook has three sheets:

@@ -94,3 +94,41 @@ def test_folder_input_reads_every_xlsx(tmp_path):
 
 def test_missing_input_returns_error(tmp_path):
     assert so.main([str(tmp_path / "nope.xlsx")]) == 2
+
+
+def test_finds_excel_without_extension_and_other_formats(tmp_path):
+    src = pd.read_excel(SAMPLE)
+    src.to_excel(tmp_path / "Overnight Fault Message Batch (16 November 2026)", index=False, engine="openpyxl")
+    src.to_excel(tmp_path / "upper.XLSM", index=False, engine="openpyxl")
+    src.to_csv(tmp_path / "batch.csv", index=False)
+    (tmp_path / "notes.docx.tmp").write_text("not a sheet")
+    files = so.find_input_files(tmp_path)
+    assert sorted(f.name for f in files) == [
+        "Overnight Fault Message Batch (16 November 2026)",
+        "batch.csv",
+        "upper.XLSM",
+    ]
+    result = so.sort_rows(so.read_input(files))
+    assert result.total == 36
+    assert result.counts["safety_urgent"] == 12
+
+
+def test_old_xls_is_detected(tmp_path):
+    xls = tmp_path / "old.xls"
+    xls.write_bytes(so.OLE_MAGIC + b"\0" * 100)
+    assert so.file_format(xls) == "xls"
+
+
+def test_error_lists_files_seen(tmp_path):
+    (tmp_path / "readme.pdf").write_text("x")
+    with pytest.raises(FileNotFoundError, match="readme.pdf"):
+        so.find_input_files(tmp_path)
+
+
+def test_unreadable_file_is_skipped(tmp_path):
+    bad = tmp_path / "broken.xlsx"
+    bad.write_bytes(so.ZIP_MAGIC + b"garbage")
+    good = tmp_path / "good.xlsx"
+    pd.read_excel(SAMPLE).to_excel(good, index=False)
+    result = so.sort_rows(so.read_input([bad, good]))
+    assert result.total == 12

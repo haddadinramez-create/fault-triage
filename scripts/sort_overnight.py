@@ -3,8 +3,10 @@
 Usage:
     python scripts/sort_overnight.py [INPUT] [-o OUTPUT]
 
-INPUT is an .xlsx file, or a folder of .xlsx files. With no INPUT, the script
-reads every .xlsx file in the "Input file" folder at the repo root. Each file's
+INPUT is an Excel (.xlsx, .xlsm, .xls) or CSV file, or a folder of them. The
+format is read from the file's content, so a missing or hidden extension is
+fine. With no INPUT, the script reads every such file in the "Input file"
+folder at the repo root. Each file's
 first sheet is read, and it needs a vehicle_alert_code and a message_text
 column (header case and spaces do not matter).
 
@@ -75,31 +77,87 @@ def _reason(err: Exception) -> str:
     return f"{type(err).__name__}: {err}"
 
 
+EXCEL_SUFFIXES = {".xlsx", ".xlsm", ".xls"}
+CSV_SUFFIXES = {".csv", ".txt"}
+ZIP_MAGIC = b"PK\x03\x04"  # .xlsx / .xlsm
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # old .xls
+
+
+def file_format(path: Path) -> str | None:
+    """Return "xlsx", "xls" or "csv" from the file's content and name.
+
+    Works when Windows hides the extension, the extension is in capitals, or
+    there is no extension at all.
+    """
+    try:
+        with path.open("rb") as f:
+            head = f.read(8)
+    except OSError:
+        return None
+    if head.startswith(ZIP_MAGIC):
+        return "xlsx"
+    if head.startswith(OLE_MAGIC):
+        return "xls"
+    if path.suffix.lower() in CSV_SUFFIXES:
+        return "csv"
+    return None
+
+
+def _skip(p: Path) -> bool:
+    name = p.name.lower()
+    return (
+        not p.is_file()
+        or name.startswith(("~$", "."))
+        or name == "desktop.ini"
+        or name == DEFAULT_OUTPUT.name.lower()
+    )
+
+
 def find_input_files(path: Path) -> list[Path]:
-    """Return the .xlsx files to read from a file or a folder."""
+    """Return the Excel or CSV files to read from a file or a folder."""
     if path.is_file():
+        if file_format(path) is None:
+            raise FileNotFoundError(f"Not an Excel or CSV file: {path}")
         return [path]
     if path.is_dir():
-        files = sorted(
-            p
-            for p in path.glob("*.xlsx")
-            if not p.name.startswith("~$") and p.name != DEFAULT_OUTPUT.name
-        )
+        seen = sorted(p for p in path.iterdir() if p.is_file())
+        files = [p for p in seen if not _skip(p) and file_format(p)]
         if files:
             return files
-        raise FileNotFoundError(f"No .xlsx files in {path}")
+        listing = ", ".join(repr(p.name) for p in seen) or "(empty folder)"
+        raise FileNotFoundError(
+            f"No Excel (.xlsx, .xlsm, .xls) or CSV files in {path}. Files seen: {listing}"
+        )
     raise FileNotFoundError(f"Input not found: {path}")
 
 
+def _read_one(path: Path) -> pd.DataFrame:
+    fmt = file_format(path)
+    if fmt == "csv":
+        return pd.read_csv(path, dtype=object, encoding="utf-8-sig")
+    engine = "xlrd" if fmt == "xls" else "openpyxl"
+    return pd.read_excel(path, sheet_name=0, dtype=object, engine=engine)
+
+
 def read_input(paths: list[Path]) -> pd.DataFrame:
-    """Read the first sheet of each file as text, adding source and row number."""
+    """Read the first sheet of each file as text, adding source and row number.
+
+    A file that cannot be read is logged and skipped.
+    """
     frames = []
     for path in paths:
-        df = pd.read_excel(path, sheet_name=0, dtype=object, engine="openpyxl")
+        try:
+            df = _read_one(path)
+        except Exception as err:  # noqa: BLE001 - one bad file must not stop the run
+            log.error("Could not read %s: %s", path.name, err)
+            continue
+        log.info("Read %d rows from %s", len(df), path.name)
         df.insert(0, "excel_row", range(2, len(df) + 2))  # row 1 is the header
         df.insert(0, "source_file", path.name)
         frames.append(df)
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
+        columns=["source_file", "excel_row"]
+    )
 
 
 def sort_rows(df: pd.DataFrame) -> Result:
@@ -181,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         type=Path,
         default=DEFAULT_INPUT,
-        help='an .xlsx file or a folder of them (default: "Input file" at the repo root)',
+        help='an Excel or CSV file, or a folder of them (default: "Input file" at the repo root)',
     )
     parser.add_argument(
         "-o", "--output", type=Path, default=DEFAULT_OUTPUT,
