@@ -8,7 +8,12 @@ version = "0.1.0"
 description = "Pydantic model and urgency rules for vehicle fault messages"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["pydantic>=2.0", "python-dotenv>=1.0"]
+dependencies = [
+    "pydantic>=2.0",
+    "python-dotenv>=1.0",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

@@ -1,0 +1,207 @@
+"""Sort every fault message in an Excel file with the triage rules.
+
+Usage:
+    python scripts/sort_overnight.py [INPUT] [-o OUTPUT]
+
+INPUT is an .xlsx file, or a folder of .xlsx files. With no INPUT, the script
+reads every .xlsx file in the "Input file" folder at the repo root. Each file's
+first sheet is read, and it needs a vehicle_alert_code and a message_text
+column (header case and spaces do not matter).
+
+Every row is processed, and a bad row never stops the run. The output workbook
+(sorted_overnight.xlsx by default) has three sheets:
+
+    sorted      original columns plus tag and fix_path, safety urgent first,
+                then soon, then routine
+    no action   rows that match no rule
+    rejected    rows that failed validation, with row number and reason
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pandas as pd
+from pydantic import ValidationError
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from fault_triage import UrgencyTag, triage  # noqa: E402
+
+DEFAULT_INPUT = REPO_ROOT / "Input file"
+DEFAULT_OUTPUT = Path("sorted_overnight.xlsx")
+REQUIRED_COLUMNS = ("vehicle_alert_code", "message_text")
+TAG_ORDER = {tag.value: i for i, tag in enumerate(UrgencyTag)}
+
+log = logging.getLogger("sort_overnight")
+
+
+@dataclass
+class Result:
+    sorted: pd.DataFrame
+    no_action: pd.DataFrame
+    rejected: pd.DataFrame
+    total: int
+    counts: dict[str, int] = field(default_factory=dict)
+
+
+def _normalize(name: object) -> str:
+    return str(name).strip().lower().replace(" ", "_")
+
+
+def _cell(value: object) -> str | None:
+    """Turn an Excel cell into a string, or None when it is blank."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = str(value).strip()
+    return text or None
+
+
+def _reason(err: Exception) -> str:
+    if isinstance(err, ValidationError):
+        parts = []
+        for e in err.errors():
+            where = ".".join(str(p) for p in e["loc"]) or "record"
+            blank = e.get("input") is None or e["type"] == "string_too_short"
+            parts.append(f"{where}: {'missing or blank' if blank else e['msg']}")
+        return "; ".join(parts)
+    return f"{type(err).__name__}: {err}"
+
+
+def find_input_files(path: Path) -> list[Path]:
+    """Return the .xlsx files to read from a file or a folder."""
+    if path.is_file():
+        return [path]
+    if path.is_dir():
+        files = sorted(
+            p
+            for p in path.glob("*.xlsx")
+            if not p.name.startswith("~$") and p.name != DEFAULT_OUTPUT.name
+        )
+        if files:
+            return files
+        raise FileNotFoundError(f"No .xlsx files in {path}")
+    raise FileNotFoundError(f"Input not found: {path}")
+
+
+def read_input(paths: list[Path]) -> pd.DataFrame:
+    """Read the first sheet of each file as text, adding source and row number."""
+    frames = []
+    for path in paths:
+        df = pd.read_excel(path, sheet_name=0, dtype=object, engine="openpyxl")
+        df.insert(0, "excel_row", range(2, len(df) + 2))  # row 1 is the header
+        df.insert(0, "source_file", path.name)
+        frames.append(df)
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def sort_rows(df: pd.DataFrame) -> Result:
+    """Triage every row. Never raises for a bad row."""
+    columns = {_normalize(c): c for c in df.columns}
+    missing = [c for c in REQUIRED_COLUMNS if c not in columns]
+    original = [c for c in df.columns if c not in ("source_file", "excel_row")]
+
+    kept, no_action, rejected = [], [], []
+    for _, row in df.iterrows():
+        base = row.to_dict()
+        where = f"{row['source_file']} row {row['excel_row']}"
+        try:
+            if missing:
+                raise ValueError(f"missing column(s): {', '.join(missing)}")
+            code = _cell(row[columns["vehicle_alert_code"]])
+            text = _cell(row[columns["message_text"]])
+            record = triage(code, text)
+        except Exception as err:  # noqa: BLE001 - a bad row must never stop the run
+            reason = _reason(err)
+            log.warning("Rejected %s: %s", where, reason)
+            rejected.append({**base, "reason": reason})
+            continue
+        if record is None:
+            no_action.append(base)
+        else:
+            kept.append(
+                {**base, "tag": record.tag.value, "fix_path": record.fix_path.value}
+            )
+
+    lead = ["source_file", "excel_row"]
+    sorted_df = pd.DataFrame(kept, columns=lead + original + ["tag", "fix_path"])
+    if not sorted_df.empty:
+        sorted_df = sorted_df.sort_values(
+            "tag", key=lambda s: s.map(TAG_ORDER), kind="stable"
+        ).reset_index(drop=True)
+
+    counts = {tag.value: int((sorted_df["tag"] == tag.value).sum()) for tag in UrgencyTag}
+    counts["no_action"] = len(no_action)
+    counts["rejected"] = len(rejected)
+    total = len(df)
+    if sum(counts.values()) != total:
+        raise AssertionError(f"Counts {counts} do not add up to {total} rows")
+
+    return Result(
+        sorted=sorted_df,
+        no_action=pd.DataFrame(no_action, columns=lead + original),
+        rejected=pd.DataFrame(rejected, columns=lead + original + ["reason"]),
+        total=total,
+        counts=counts,
+    )
+
+
+def write_output(result: Result, path: Path) -> None:
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        result.sorted.to_excel(writer, sheet_name="sorted", index=False)
+        result.no_action.to_excel(writer, sheet_name="no action", index=False)
+        result.rejected.to_excel(writer, sheet_name="rejected", index=False)
+
+
+def summary(result: Result) -> str:
+    c = result.counts
+    return "\n".join(
+        [
+            f"Total rows:     {result.total}",
+            f"Safety urgent:  {c['safety_urgent']}",
+            f"Soon:           {c['soon']}",
+            f"Routine:        {c['routine']}",
+            f"No action:      {c['no_action']}",
+            f"Rejected:       {c['rejected']}",
+        ]
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "input",
+        nargs="?",
+        type=Path,
+        default=DEFAULT_INPUT,
+        help='an .xlsx file or a folder of them (default: "Input file" at the repo root)',
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path, default=DEFAULT_OUTPUT,
+        help="output workbook (default: sorted_overnight.xlsx)",
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    try:
+        files = find_input_files(args.input)
+    except FileNotFoundError as err:
+        log.error("%s", err)
+        return 2
+
+    result = sort_rows(read_input(files))
+    write_output(result, args.output)
+    print(f"Wrote {args.output}")
+    print(summary(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

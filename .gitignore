@@ -6,3 +6,7 @@ dist/
 
 # Secrets: never commit
 .env
+
+# Local data and output
+Input file/
+sorted_overnight.xlsx

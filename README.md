@@ -33,6 +33,50 @@ TriagedFault(vehicle_alert_code="UI_a004", message_text="Screen frozen",
 # ValidationError: fix_path 'tow_same_day' is not allowed for tag 'routine'
 ```
 
+## Overnight batch sort
+
+`scripts/sort_overnight.py` sorts every fault message in an Excel file with
+these rules. It reads the first sheet of each file, which needs a
+`vehicle_alert_code` column and a `message_text` column (header case and
+spaces do not matter). Each row is checked with the Pydantic model, and a bad
+row is logged with its row number and reason. It never stops the run.
+
+On Windows, from the repo folder:
+
+```bat
+cd C:\Users\hadda\OneDrive\Documents\Projects\Tesla_Triage\fault-triage
+pip install -e .
+python scripts\sort_overnight.py "Input file"
+```
+
+The input can be one `.xlsx` file or a folder of them. With no input given,
+the script reads the `Input file` folder at the repo root. Use `-o` to choose
+the output path. The default is `sorted_overnight.xlsx` in the current folder.
+
+The output workbook has three sheets:
+
+| Sheet | Contents |
+|---|---|
+| `sorted` | Original columns plus `tag` and `fix_path`, safety urgent first, then soon, then routine |
+| `no action` | Rows that match no rule |
+| `rejected` | Rows that failed validation, with `excel_row` and `reason` |
+
+Every sheet starts with `source_file` and `excel_row`, so you can find each
+row in the input. The script ends with a summary, and the counts always add
+up to the total:
+
+```
+Total rows:     12
+Safety urgent:  4
+Soon:           2
+Routine:        3
+No action:      2
+Rejected:       1
+```
+
+The `Input file` folder and `sorted_overnight.xlsx` are git-ignored, so fault
+data stays off GitHub.
+
 ## API key
 
 The OpenRouter key goes in a `.env` file in the repo's top folder, which git
