@@ -78,6 +78,10 @@ NOTES
   or steering becomes SAFETY URGENT.
 - Match codes exactly, after trimming spaces.
 
+REPO
+Create a new public Python repo for this project and put the Pydantic model
+in it, with a README.
+
 OUTPUT
 Do not return a table. Return a JSON array of records that validate against
 this Pydantic model. Tags and fix paths are fixed values: use only the strings
