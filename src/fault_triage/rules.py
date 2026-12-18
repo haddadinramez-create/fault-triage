@@ -6,10 +6,12 @@ Rules are checked in order and the first match wins:
    brakes or steering in any form (brake, braking, steer, steering, ...).
 2. Soon: the code is in SOON_CODES.
 3. Routine: the code is in ROUTINE_CODES. A software problem gets a remote fix,
-   anything else gets a mobile tech at the driveway.
+   anything else gets a mobile tech at the driveway. Software means the code
+   starts with UI_, or the text is about the screen, an update or an app.
 
-A code in none of the lists, with no brake or steering wording, raises
-NeedsReview instead of guessing a tag.
+A code in none of the lists (including a blank code or "NONE") gets no tag
+and no action: triage() returns None. The brake or steering check in rule 1
+still applies to those codes.
 """
 
 import re
@@ -17,10 +19,10 @@ import re
 from .models import FaultMessage, FixPath, TriagedFault, UrgencyTag
 
 SAFETY_URGENT_CODES = frozenset(
-    {"ABS_w002", "EPAS_w202", "EPAS_a191", "BRK_w003", "BRK_a001"}
+    {"ABS_w002", "EPAS_w202", "EPAS_a191", "BRK_w003", "BRK_a001", "ESP_w003"}
 )
 # Drivable faults, such as a suspension clunk or a range drop.
-SOON_CODES = frozenset({"MSG-10037", "MSG-10008", "ESP_w003"})
+SOON_CODES = frozenset({"MSG-10037", "MSG-10008"})
 # Comfort or convenience items.
 ROUTINE_CODES = frozenset({"HVAC_w003", "CP_a004", "UI_a004", "WIP_w001"})
 
@@ -29,14 +31,11 @@ SOFTWARE_CODE_PREFIXES = ("UI_",)
 
 SAFETY_KEYWORDS = re.compile(r"\b(brak\w*|steer\w*)", re.IGNORECASE)
 SOFTWARE_KEYWORDS = re.compile(
-    r"\b(software|firmware|update|reboot\w*|restart\w*|screen|display|app|"
-    r"bluetooth|wi-?fi|connectivity|glitch\w*|freez\w*|unresponsive)\b",
+    r"(screen|\bupdat\w*|\bapps?\b)",
     re.IGNORECASE,
 )
 
-
-class NeedsReview(ValueError):
-    """The fault matched no rule. A person has to tag it."""
+NO_CODE = "NONE"
 
 
 def _is_software(msg: FaultMessage) -> bool:
@@ -45,9 +44,14 @@ def _is_software(msg: FaultMessage) -> bool:
     )
 
 
-def triage(vehicle_alert_code: str, message_text: str) -> TriagedFault:
-    """Return the triaged record for one fault message, or raise NeedsReview."""
-    msg = FaultMessage(vehicle_alert_code=vehicle_alert_code, message_text=message_text)
+def triage(vehicle_alert_code: str | None, message_text: str) -> TriagedFault | None:
+    """Return the triaged record for one fault message.
+
+    Returns None (no action) when the code matches no list and the text does
+    not mention brakes or steering.
+    """
+    code_in = (vehicle_alert_code or "").strip() or NO_CODE
+    msg = FaultMessage(vehicle_alert_code=code_in, message_text=message_text)
     code = msg.vehicle_alert_code
 
     if code in SAFETY_URGENT_CODES or SAFETY_KEYWORDS.search(msg.message_text):
@@ -62,7 +66,7 @@ def triage(vehicle_alert_code: str, message_text: str) -> TriagedFault:
             else FixPath.MOBILE_TECH_DRIVEWAY
         )
     else:
-        raise NeedsReview(f"No rule matches code {code!r}; tag it by hand.")
+        return None
 
     return TriagedFault(
         vehicle_alert_code=code, message_text=msg.message_text, tag=tag, fix_path=fix

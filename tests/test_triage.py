@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from fault_triage import FixPath, NeedsReview, TriagedFault, UrgencyTag, triage
+from fault_triage import FixPath, TriagedFault, UrgencyTag, triage
 
 VALID = {
     "vehicle_alert_code": "ABS_w002",
@@ -68,14 +68,14 @@ def test_exactly_three_tags_and_four_fix_paths():
 
 
 @pytest.mark.parametrize(
-    "code", ["ABS_w002", "EPAS_w202", "EPAS_a191", "BRK_w003", "BRK_a001"]
+    "code", ["ABS_w002", "EPAS_w202", "EPAS_a191", "BRK_w003", "BRK_a001", "ESP_w003"]
 )
 def test_safety_urgent_codes(code):
     rec = triage(code, "fault detected")
     assert (rec.tag, rec.fix_path) == (UrgencyTag.SAFETY_URGENT, FixPath.TOW_SAME_DAY)
 
 
-@pytest.mark.parametrize("code", ["MSG-10037", "MSG-10008", "ESP_w003"])
+@pytest.mark.parametrize("code", ["MSG-10037", "MSG-10008"])
 def test_soon_codes(code):
     rec = triage(code, "Suspension clunk over bumps")
     assert (rec.tag, rec.fix_path) == (
@@ -91,7 +91,10 @@ def test_soon_codes(code):
         ("WIP_w001", "Wiper blade worn", FixPath.MOBILE_TECH_DRIVEWAY),
         ("CP_a004", "Charge port door stuck", FixPath.MOBILE_TECH_DRIVEWAY),
         ("CP_a004", "Charge port firmware update failed", FixPath.REMOTE_SOFTWARE_FIX),
-        ("UI_a004", "Touchscreen settings not saved", FixPath.REMOTE_SOFTWARE_FIX),
+        ("UI_a004", "Settings not saved", FixPath.REMOTE_SOFTWARE_FIX),
+        ("HVAC_w003", "Climate screen blank", FixPath.REMOTE_SOFTWARE_FIX),
+        ("WIP_w001", "Wipers stuck after update", FixPath.REMOTE_SOFTWARE_FIX),
+        ("HVAC_w003", "Climate control not working from phone app", FixPath.REMOTE_SOFTWARE_FIX),
     ],
 )
 def test_routine_codes(code, text, fix):
@@ -103,14 +106,20 @@ def test_routine_codes(code, text, fix):
     "text", ["Regen BRAKING reduced", "Brakes feel soft", "Steering assist reduced"]
 )
 def test_brake_or_steering_wording_forces_safety_urgent(text):
-    for code in ["HVAC_w003", "MSG-10037", "UNKNOWN_x1"]:
+    for code in ["HVAC_w003", "MSG-10037", "UNKNOWN_x1", "NONE", "", None]:
         assert triage(code, text).tag is UrgencyTag.SAFETY_URGENT
 
 
 def test_codes_are_trimmed():
-    assert triage("  ESP_w003 ", "range drop").tag is UrgencyTag.SOON
+    assert triage("  MSG-10008 ", "range drop").tag is UrgencyTag.SOON
 
 
-def test_unknown_code_needs_review():
-    with pytest.raises(NeedsReview):
-        triage("XYZ_w999", "Something odd")
+@pytest.mark.parametrize("code", ["XYZ_w999", "NONE", "", None])
+def test_unlisted_code_without_keywords_gets_no_action(code):
+    assert triage(code, "Something odd") is None
+
+
+def test_missing_code_with_brake_text_is_recorded_as_none():
+    rec = triage(None, "Brake pedal feels soft")
+    assert rec.vehicle_alert_code == "NONE"
+    assert rec.fix_path is FixPath.TOW_SAME_DAY

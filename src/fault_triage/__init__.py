@@ -5,7 +5,6 @@ from .rules import (
     ROUTINE_CODES,
     SAFETY_URGENT_CODES,
     SOON_CODES,
-    NeedsReview,
     triage,
 )
 
@@ -13,7 +12,6 @@ __all__ = [
     "ALLOWED_FIX_PATHS",
     "FaultMessage",
     "FixPath",
-    "NeedsReview",
     "ROUTINE_CODES",
     "SAFETY_URGENT_CODES",
     "SOON_CODES",
