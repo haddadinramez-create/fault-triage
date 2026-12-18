@@ -46,23 +46,30 @@ SAFETY_KEYWORDS = re.compile(r"\b(brak\w*|steer\w*)", re.IGNORECASE)
 # "steering". Each entry is one plain-language pattern.
 _PEDAL = r"(?<!accelerator )(?<!throttle )(?<!gas )\bpedal\b"
 _SIDE = r"(to\s+(the\s+)?)?(left|right|one\s+side)"
-_STOP = r"(stop\w*|slow\w*\s+down|slowing|halt\w*)"
+# A stop, but not "stopped working" (a broken part, not a car stopping).
+_STOP = r"(stop\w*\b(?!\s+working)|slow\w*\s+down|slowing|halt\w*)"
+_ADVERB = (
+    r"(a\s+little|a\s+bit|a\s+touch|slightly|gently|lightly|hard|sharply|"
+    r"noticeably|badly|strongly|suddenly|always|sometimes)"
+)
 SAFETY_SYMPTOMS = [
     # Pedal feel: soft, spongy, sinking, to the floor, hard, pulsing.
     rf"{_PEDAL}.{{0,40}}\b(soft\w*|spong\w*|mush\w*|sink\w*|sank|floor\w*|"
     r"low|long\w*|hard\w*|stiff\w*|firm\w*|pulsat\w*|vibrat\w*|throb\w*|"
-    r"judder\w*|fade\w*|fading|goes\s+down|travel\w*)",
+    r"judder\w*|fade\w*|fading|goes\s+down|travel\w*|grind\w*|scrap\w*|"
+    r"grab\w*|drop\w*)",
     rf"\b(soft|spongy|mushy|sinking|low)\s+{_PEDAL}",
     # Pulling to one side.
     rf"\b(pull\w*|tug\w*|veer\w*|drift\w*|dart\w*|wander\w*|yank\w*|jerk\w*)"
-    rf"\s+(hard\s+|sharply\s+|slightly\s+)?{_SIDE}",
+    rf"\s+({_ADVERB}\s+)?{_SIDE}",
     # Stopping distance or failure to stop.
     rf"\b(longer|slow\w*|hard|harder|difficult|struggl\w*|failed|fail\w*|"
     rf"won'?t|will\s+not|didn'?t|did\s+not|doesn'?t|does\s+not|not)\s+(to\s+)?{_STOP}",
     r"\bstopping\s+(distance|power)",
     # Noise or shake while stopping.
     rf"\b(grind\w*|squeal\w*|screech\w*|shudder\w*|judder\w*|shak\w*|"
-    rf"vibrat\w*|pulsat\w*|wobbl\w*)\b.{{0,30}}\b(when|while|on)\s+{_STOP}",
+    rf"vibrat\w*|pulsat\w*|wobbl\w*)\b.{{0,50}}\b(when|while|on|as)\s+"
+    rf"((i'?m|i\s+am|i|we|we'?re|the\s+car\s+is|it'?s|it\s+is)\s+)?{_STOP}",
     # Wheel feel: heavy, stiff, loose, hard to turn.
     r"\bwheel\s+((feels?|felt|is|was|got|gets|went|has|seems?)\s+)?"
     r"((very|really|a\s+bit|too|so|suddenly)\s+)?(heavy|stiff\w*|loose|play|"

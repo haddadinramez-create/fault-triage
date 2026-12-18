@@ -185,3 +185,21 @@ def test_indirect_brake_or_steering_symptoms_are_safety_urgent(text):
 )
 def test_unrelated_text_is_not_safety(text):
     assert triage("XYZ_w999", text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Phrasings from the 16 November 2026 overnight batch.
+        "when I press the pedal at traffic lights there is a grinding feel",
+        "When I stop the wheel tugs a little to the left",
+        "There's a grinding noise from the front wheels when I'm stopped at the lights",
+        "the car pulls gently to the right on a straight, flat road",
+    ],
+)
+def test_overnight_batch_misses_are_safety_urgent(text):
+    assert triage("NONE", text).tag is UrgencyTag.SAFETY_URGENT
+
+
+def test_stopped_working_is_not_a_stopping_problem():
+    assert triage("NONE", "The wiper motor hums but has not stopped working") is None

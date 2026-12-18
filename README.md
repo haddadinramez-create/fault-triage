@@ -15,7 +15,8 @@ belong to its tag is rejected.
 
 Brake and steering symptoms count even when the message never says "brake"
 or "steering". These include a pedal that feels soft, spongy, sinking or
-goes to the floor; pulling, tugging or veering to one side; taking longer to
+goes to the floor, or grinds; pulling, tugging or veering to one side
+(also "tugs a little" or "pulls gently"); taking longer to
 stop or not stopping; grinding, squealing or shuddering when stopping; a
 wheel that feels heavy, stiff, loose or hard to turn; and ABS, calipers,
 rotors or brake fluid. The patterns are in `SAFETY_SYMPTOMS` in
