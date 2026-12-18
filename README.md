@@ -9,9 +9,18 @@ belong to its tag is rejected.
 
 | Tag | Meaning | Codes | Fix path |
 |---|---|---|---|
-| `safety_urgent` | Do not drive | ABS_w002, EPAS_w202, EPAS_a191, BRK_w003, BRK_a001, ESP_w003, or any message that mentions brakes or steering | `tow_same_day` |
+| `safety_urgent` | Do not drive | ABS_w002, EPAS_w202, EPAS_a191, BRK_w003, BRK_a001, ESP_w003, or any message that mentions brakes or steering, by name or by symptom (see below) | `tow_same_day` |
 | `soon` | Drivable fault, such as a suspension clunk or a range drop | MSG-10037, MSG-10008, or a `message_text` that describes a drivable fault (suspension, clunk, range drop, reduced range) | `service_center_this_week` |
 | `routine` | Comfort or convenience item | HVAC_w003, CP_a004, UI_a004, WIP_w001 | Part: `mobile_tech_driveway`. Software (code starts with `UI_`, or the text is about the screen, an update or an app): `remote_software_fix` |
+
+Brake and steering symptoms count even when the message never says "brake"
+or "steering". These include a pedal that feels soft, spongy, sinking or
+goes to the floor; pulling, tugging or veering to one side; taking longer to
+stop or not stopping; grinding, squealing or shuddering when stopping; a
+wheel that feels heavy, stiff, loose or hard to turn; and ABS, calipers,
+rotors or brake fluid. The patterns are in `SAFETY_SYMPTOMS` in
+`src/fault_triage/rules.py`. A pedal named as the accelerator, throttle or
+gas pedal does not count.
 
 Rules are checked top to bottom and the first match wins, so brake or steering
 wording in `message_text` makes any code safety urgent. A code on none of the
@@ -63,6 +72,7 @@ The output workbook has three sheets:
 | `sorted` | Original columns plus `tag` and `fix_path`, safety urgent first, then soon, then routine |
 | `no action` | Rows that match no rule |
 | `rejected` | Rows that failed validation, with `excel_row` and `reason` |
+| `missed safety` | Only when the input has a `hand_checked_safety_fault` column: rows marked TRUE there that the rules did not tag safety urgent |
 
 Every sheet starts with `source_file` and `excel_row`, so you can find each
 row in the input. The script ends with a summary, and the counts always add
@@ -76,6 +86,10 @@ Routine:        3
 No action:      2
 Rejected:       1
 ```
+
+If the input has a `hand_checked_safety_fault` column, the summary adds one
+more line, "Hand-checked safety faults not tagged safety urgent: N", and each
+of those rows is logged. N should be 0.
 
 The `Input file` folder and `sorted_overnight.xlsx` are git-ignored, so fault
 data stays off GitHub.
@@ -127,6 +141,14 @@ TAGS AND RULES (check them in this order; the first match wins)
      BRK_a001, ESP_w003
    - OR message_text mentions brakes or steering in any form (for example
      brake, brakes, braking, steer, steering). Ignore upper or lower case.
+   - OR message_text describes a brake or steering symptom without naming
+     it. For example: the pedal feels soft or spongy or goes to the floor;
+     the car pulls or tugs to the left or right (as in "tugs to the left when
+     stopping"); it takes longer to stop or won't stop; grinding or shuddering
+     when stopping; the wheel feels heavy, stiff or loose; ABS, calipers,
+     rotors or brake fluid. An accelerator or gas pedal does not count.
+     When unsure whether text describes a brake or steering problem, choose
+     SAFETY URGENT.
    Fix path: Tow the vehicle the same day.
 
 2. SOON (drivable faults, such as a suspension clunk or a range drop)
@@ -148,8 +170,9 @@ TAGS AND RULES (check them in this order; the first match wins)
      Do nothing with it.
 
 NOTES
-- The keyword check overrides the code. Any code whose text mentions brakes
-  or steering becomes SAFETY URGENT.
+- The keyword and symptom check overrides the code. Any code whose text
+  mentions brakes or steering, or describes their symptoms, becomes SAFETY
+  URGENT.
 - Match codes exactly, after trimming spaces.
 
 REPO

@@ -144,3 +144,44 @@ def test_brake_or_steering_beats_drivable_wording():
 
 def test_safety_code_beats_drivable_wording():
     assert triage("ESP_w003", "Range drop").tag is UrgencyTag.SAFETY_URGENT
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "pedal feels soft this evening",
+        "Pedal feels spongy after the long descent",
+        "tugs to the left when stopping",
+        "Pulls hard to the right",
+        "Pedal goes to the floor",
+        "Takes longer to stop than usual",
+        "Car would not stop at the light",
+        "Grinding noise when stopping",
+        "Shudder when slowing down",
+        "Wheel feels heavy at low speed",
+        "Hard to turn in the car park",
+        "ABS light came on",
+    ],
+)
+def test_indirect_brake_or_steering_symptoms_are_safety_urgent(text):
+    for code in ["NONE", "XYZ_w999", "HVAC_w003", "MSG-10037"]:
+        rec = triage(code, text)
+        assert (rec.tag, rec.fix_path) == (
+            UrgencyTag.SAFETY_URGENT,
+            FixPath.TOW_SAME_DAY,
+        )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Accelerator pedal sticky",
+        "Wheel arch trim loose",
+        "Rear camera stopped working",
+        "Charging stopped at 80%",
+        "Music stops when phone connects",
+        "Seat heater not working",
+    ],
+)
+def test_unrelated_text_is_not_safety(text):
+    assert triage("XYZ_w999", text) is None

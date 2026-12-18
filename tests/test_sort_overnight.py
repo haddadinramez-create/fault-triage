@@ -132,3 +132,31 @@ def test_unreadable_file_is_skipped(tmp_path):
     pd.read_excel(SAMPLE).to_excel(good, index=False)
     result = so.sort_rows(so.read_input([bad, good]))
     assert result.total == 12
+
+
+def test_hand_checked_safety_rows_are_compared(tmp_path, capsys):
+    src = tmp_path / "batch.xlsx"
+    pd.DataFrame(
+        {
+            "vehicle_alert_code": ["NONE", "NONE", "NONE", "HVAC_w003"],
+            "message_text": [
+                "pedal feels soft this evening",
+                "tugs to the left when stopping",
+                "Seat feels wobbly",
+                "Cabin fan noisy",
+            ],
+            "hand_checked_safety_fault": [True, "TRUE", True, False],
+        }
+    ).to_excel(src, index=False)
+    out = tmp_path / "out.xlsx"
+    assert so.main([str(src), "-o", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "Safety urgent:  2" in printed
+    assert "Hand-checked safety faults not tagged safety urgent: 1" in printed
+    missed = pd.read_excel(out, sheet_name="missed safety")
+    assert missed["message_text"].tolist() == ["Seat feels wobbly"]
+
+
+def test_no_hand_check_column_means_no_comparison(output):
+    _, printed = output
+    assert "Hand-checked" not in printed

@@ -38,6 +38,8 @@ from fault_triage import UrgencyTag, triage  # noqa: E402
 DEFAULT_INPUT = REPO_ROOT / "Input file"
 DEFAULT_OUTPUT = Path("sorted_overnight.xlsx")
 REQUIRED_COLUMNS = ("vehicle_alert_code", "message_text")
+HAND_CHECK_COLUMN = "hand_checked_safety_fault"
+TRUE_VALUES = {"true", "yes", "y", "1", "x"}
 TAG_ORDER = {tag.value: i for i, tag in enumerate(UrgencyTag)}
 
 log = logging.getLogger("sort_overnight")
@@ -50,6 +52,9 @@ class Result:
     rejected: pd.DataFrame
     total: int
     counts: dict[str, int] = field(default_factory=dict)
+    # Rows the hand_checked_safety_fault column marks TRUE that the rules did
+    # not tag safety urgent. None when the input has no such column.
+    missed_safety: pd.DataFrame | None = None
 
 
 def _normalize(name: object) -> str:
@@ -202,13 +207,46 @@ def sort_rows(df: pd.DataFrame) -> Result:
     if sum(counts.values()) != total:
         raise AssertionError(f"Counts {counts} do not add up to {total} rows")
 
-    return Result(
+    result = Result(
         sorted=sorted_df,
         no_action=pd.DataFrame(no_action, columns=lead + original),
         rejected=pd.DataFrame(rejected, columns=lead + original + ["reason"]),
         total=total,
         counts=counts,
     )
+    if HAND_CHECK_COLUMN in columns:
+        result.missed_safety = _missed_safety(
+            result, columns[HAND_CHECK_COLUMN], columns.get("message_text")
+        )
+    return result
+
+
+def _is_true(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = _cell(value)
+    return text is not None and text.lower() in TRUE_VALUES
+
+
+def _missed_safety(result: Result, column: str, text_col: str | None) -> pd.DataFrame:
+    """Hand-checked safety rows that did not end up safety urgent."""
+    others = [
+        result.sorted[result.sorted["tag"] != UrgencyTag.SAFETY_URGENT.value].assign(
+            sheet="sorted"
+        ),
+        result.no_action.assign(sheet="no action"),
+        result.rejected.assign(sheet="rejected"),
+    ]
+    rows = pd.concat([o for o in others if not o.empty], ignore_index=True) if any(
+        not o.empty for o in others
+    ) else pd.DataFrame(columns=[column])
+    missed = rows[rows[column].map(_is_true)] if not rows.empty else rows
+    for _, r in missed.iterrows():
+        log.warning(
+            "Hand-checked safety fault not tagged safety urgent: %s row %s (%s): %r",
+            r["source_file"], r["excel_row"], r["sheet"], r.get(text_col),
+        )
+    return missed.reset_index(drop=True)
 
 
 def write_output(result: Result, path: Path) -> None:
@@ -216,6 +254,10 @@ def write_output(result: Result, path: Path) -> None:
         result.sorted.to_excel(writer, sheet_name="sorted", index=False)
         result.no_action.to_excel(writer, sheet_name="no action", index=False)
         result.rejected.to_excel(writer, sheet_name="rejected", index=False)
+        if result.missed_safety is not None and not result.missed_safety.empty:
+            result.missed_safety.to_excel(
+                writer, sheet_name="missed safety", index=False
+            )
 
 
 def summary(result: Result) -> str:
@@ -229,6 +271,14 @@ def summary(result: Result) -> str:
             f"No action:      {c['no_action']}",
             f"Rejected:       {c['rejected']}",
         ]
+        + (
+            []
+            if result.missed_safety is None
+            else [
+                "Hand-checked safety faults not tagged safety urgent: "
+                f"{len(result.missed_safety)}"
+            ]
+        )
     )
 
 

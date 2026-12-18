@@ -3,7 +3,10 @@
 Rules are checked in order and the first match wins:
 
 1. Safety urgent: the code is in SAFETY_URGENT_CODES, or message_text mentions
-   brakes or steering in any form (brake, braking, steer, steering, ...).
+   brakes or steering in any form (brake, braking, steer, steering, ...), or
+   describes a brake or steering symptom without naming it (see
+   SAFETY_SYMPTOMS), such as "pedal feels soft" or "tugs to the left when
+   stopping".
 2. Soon: the code is in SOON_CODES, or message_text describes a drivable
    fault such as a suspension clunk or a range drop.
 3. Routine: the code is in ROUTINE_CODES. A software problem gets a remote fix,
@@ -38,6 +41,43 @@ DRIVABLE_KEYWORDS = re.compile(
 SOFTWARE_CODE_PREFIXES = ("UI_",)
 
 SAFETY_KEYWORDS = re.compile(r"\b(brak\w*|steer\w*)", re.IGNORECASE)
+
+# Brake and steering symptoms that drivers describe without saying "brake" or
+# "steering". Each entry is one plain-language pattern.
+_PEDAL = r"(?<!accelerator )(?<!throttle )(?<!gas )\bpedal\b"
+_SIDE = r"(to\s+(the\s+)?)?(left|right|one\s+side)"
+_STOP = r"(stop\w*|slow\w*\s+down|slowing|halt\w*)"
+SAFETY_SYMPTOMS = [
+    # Pedal feel: soft, spongy, sinking, to the floor, hard, pulsing.
+    rf"{_PEDAL}.{{0,40}}\b(soft\w*|spong\w*|mush\w*|sink\w*|sank|floor\w*|"
+    r"low|long\w*|hard\w*|stiff\w*|firm\w*|pulsat\w*|vibrat\w*|throb\w*|"
+    r"judder\w*|fade\w*|fading|goes\s+down|travel\w*)",
+    rf"\b(soft|spongy|mushy|sinking|low)\s+{_PEDAL}",
+    # Pulling to one side.
+    rf"\b(pull\w*|tug\w*|veer\w*|drift\w*|dart\w*|wander\w*|yank\w*|jerk\w*)"
+    rf"\s+(hard\s+|sharply\s+|slightly\s+)?{_SIDE}",
+    # Stopping distance or failure to stop.
+    rf"\b(longer|slow\w*|hard|harder|difficult|struggl\w*|failed|fail\w*|"
+    rf"won'?t|will\s+not|didn'?t|did\s+not|doesn'?t|does\s+not|not)\s+(to\s+)?{_STOP}",
+    r"\bstopping\s+(distance|power)",
+    # Noise or shake while stopping.
+    rf"\b(grind\w*|squeal\w*|screech\w*|shudder\w*|judder\w*|shak\w*|"
+    rf"vibrat\w*|pulsat\w*|wobbl\w*)\b.{{0,30}}\b(when|while|on)\s+{_STOP}",
+    # Wheel feel: heavy, stiff, loose, hard to turn.
+    r"\bwheel\s+((feels?|felt|is|was|got|gets|went|has|seems?)\s+)?"
+    r"((very|really|a\s+bit|too|so|suddenly)\s+)?(heavy|stiff\w*|loose|play|"
+    r"hard\s+to\s+turn|locks?|locked|locking|binds?|binding|notchy)\b",
+    r"\bhard\s+to\s+turn\b",
+    # Brake parts named on their own.
+    r"\b(abs|calipers?|rotors?|brake\s*fluid|master\s+cylinder|tie\s+rods?|"
+    r"power\s+assist)\b",
+]
+SAFETY_SYMPTOM_RE = re.compile("|".join(f"(?:{p})" for p in SAFETY_SYMPTOMS), re.IGNORECASE)
+
+
+def is_safety_text(text: str) -> bool:
+    """True when the text mentions brakes or steering, directly or as a symptom."""
+    return bool(SAFETY_KEYWORDS.search(text) or SAFETY_SYMPTOM_RE.search(text))
 SOFTWARE_KEYWORDS = re.compile(
     r"(screen|\bupdat\w*|\bapps?\b)",
     re.IGNORECASE,
@@ -62,7 +102,7 @@ def triage(vehicle_alert_code: str | None, message_text: str) -> TriagedFault | 
     msg = FaultMessage(vehicle_alert_code=code_in, message_text=message_text)
     code = msg.vehicle_alert_code
 
-    if code in SAFETY_URGENT_CODES or SAFETY_KEYWORDS.search(msg.message_text):
+    if code in SAFETY_URGENT_CODES or is_safety_text(msg.message_text):
         tag, fix = UrgencyTag.SAFETY_URGENT, FixPath.TOW_SAME_DAY
     elif code in SOON_CODES or DRIVABLE_KEYWORDS.search(msg.message_text):
         tag, fix = UrgencyTag.SOON, FixPath.SERVICE_CENTER_THIS_WEEK
