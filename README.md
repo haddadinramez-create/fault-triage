@@ -95,6 +95,51 @@ of those rows is logged. N should be 0.
 The `Input file` folder and `sorted_overnight.xlsx` are git-ignored, so fault
 data stays off GitHub.
 
+## Book service slots
+
+`scripts/book_service.py` takes the `sorted` sheet from `sorted_overnight.xlsx`
+and books each fault into an open slot from the week's service slots file
+(columns `slot_id`, `slot_date`, `slot_start_time`, `duration_minutes`,
+`slot_type`, `bay_id`, `technician_id`, `status`).
+
+Booking rules, in this order:
+
+| Order | Faults | Slot type |
+|---|---|---|
+| 1 | `safety_urgent` | `service_center_bay` |
+| 2 | `soon` | `service_center_bay` slots left after urgent |
+| 3 | `routine` + `remote_software_fix` | `remote_ota_or_diagnostic` |
+| 4 | `routine` + `mobile_tech_driveway` | `mobile_service_visit` |
+
+Within each group, the fault received first (`received_at`) gets the earliest
+open slot. Only slots with status `open` are used, and `support_callback`
+slots are not booked. A slot is never used twice, and a technician or a
+physical bay is never booked into two overlapping slots (`REMOTE-DESK` is
+shared, so overlaps there are fine). Faults with no slot left go to next week.
+
+On Windows, from the repo folder, after running `sort_overnight.py`:
+
+```bat
+python scripts\book_service.py sorted_overnight.xlsx
+```
+
+With no `--slots` option, the script finds the slots file in the
+`Input file` folder by its `slot_id` and `slot_type` columns. It writes
+`booked_service.xlsx` (change it with `-o`) with these sheets:
+
+| Sheet | Contents |
+|---|---|
+| `bookings` | Each fault with the slot it got |
+| `next week` | Faults with no slot this week, and the slot type they need |
+| `slots left` | Open slots nobody was booked into |
+| `report` | Booked this week and next week per fault type, then booked and left per slot type |
+
+At the end it checks that no slot, fault, technician or bay is double booked.
+It stops with an error if any is, and otherwise prints the report.
+
+`sort_overnight.py` skips the slots file when it reads the `Input file`
+folder, so both files can live there.
+
 ## API key
 
 The OpenRouter key goes in a `.env` file in the repo's top folder, which git

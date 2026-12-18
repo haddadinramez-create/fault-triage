@@ -1,0 +1,9 @@
+slot_id,slot_date,slot_start_time,duration_minutes,slot_type,bay_id,technician_id,status
+S-01,2026-11-16,08:00,60,service_center_bay,BAY-01,TECH-01,open
+S-02,2026-11-16,07:00,60,service_center_bay,BAY-02,TECH-02,open
+S-03,2026-11-17,09:00,90,service_center_bay,BAY-01,TECH-01,open
+S-04,2026-11-16,09:00,60,remote_ota_or_diagnostic,REMOTE-DESK,TECH-05,open
+S-05,2026-11-16,09:00,60,remote_ota_or_diagnostic,REMOTE-DESK,TECH-06,open
+S-06,2026-11-16,10:00,60,mobile_service_visit,MOBILE-VAN-1,TECH-07,open
+S-07,2026-11-16,11:00,60,support_callback,REMOTE-DESK,TECH-08,open
+S-08,2026-11-18,10:00,60,service_center_bay,BAY-03,TECH-03,closed

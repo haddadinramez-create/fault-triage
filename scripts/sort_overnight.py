@@ -144,10 +144,12 @@ def _read_one(path: Path) -> pd.DataFrame:
     return pd.read_excel(path, sheet_name=0, dtype=object, engine=engine)
 
 
-def read_input(paths: list[Path]) -> pd.DataFrame:
+def read_input(paths: list[Path], skip_other_files: bool = False) -> pd.DataFrame:
     """Read the first sheet of each file as text, adding source and row number.
 
-    A file that cannot be read is logged and skipped.
+    A file that cannot be read is logged and skipped. With skip_other_files,
+    a file without the fault columns (such as a service slots list in the
+    same folder) is skipped too.
     """
     frames = []
     for path in paths:
@@ -156,6 +158,11 @@ def read_input(paths: list[Path]) -> pd.DataFrame:
         except Exception as err:  # noqa: BLE001 - one bad file must not stop the run
             log.error("Could not read %s: %s", path.name, err)
             continue
+        if skip_other_files:
+            cols = {_normalize(c) for c in df.columns}
+            if not set(REQUIRED_COLUMNS) <= cols:
+                log.info("Skipping %s: not a fault message file", path.name)
+                continue
         log.info("Read %d rows from %s", len(df), path.name)
         df.insert(0, "excel_row", range(2, len(df) + 2))  # row 1 is the header
         df.insert(0, "source_file", path.name)
@@ -304,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         log.error("%s", err)
         return 2
 
-    result = sort_rows(read_input(files))
+    result = sort_rows(read_input(files, skip_other_files=args.input.is_dir()))
     write_output(result, args.output)
     print(f"Wrote {args.output}")
     print(summary(result))
