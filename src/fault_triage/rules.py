@@ -58,7 +58,10 @@ SAFETY_KEYWORDS = re.compile(r"\b(brak\w*|steer\w*)", re.IGNORECASE)
 _PEDAL = r"(?<!accelerator )(?<!throttle )(?<!gas )\bpedal\b"
 _SIDE = r"(to\s+(the\s+)?)?(left|right|one\s+side)"
 # A stop, but not "stopped working" (a broken part, not a car stopping).
-_STOP = r"(stop\w*\b(?!\s+working)|slow\w*\s+down|slowing|halt\w*)"
+_STOP = (
+    r"(stop\w*\b(?!\s+working)|slow\w*\s+down|slowing|halt\w*|"
+    r"(come|comes|coming|came)\s+to\s+a\s+((full|complete|dead)\s+)?stop)"
+)
 _ADVERB = (
     r"(a\s+little|a\s+bit|a\s+touch|slightly|gently|lightly|hard|sharply|"
     r"noticeably|badly|strongly|suddenly|always|sometimes)"
@@ -68,7 +71,7 @@ SAFETY_SYMPTOMS = [
     rf"{_PEDAL}.{{0,40}}\b(soft\w*|spong\w*|mush\w*|sink\w*|sank|floor\w*|"
     r"low|long\w*|hard\w*|stiff\w*|firm\w*|pulsat\w*|vibrat\w*|throb\w*|"
     r"judder\w*|fade\w*|fading|goes\s+down|travel\w*|grind\w*|scrap\w*|"
-    r"grab\w*|drop\w*)",
+    r"grab\w*|drop\w*|further|farther|deeper)",
     rf"\b(soft|spongy|mushy|sinking|low)\s+{_PEDAL}",
     # Pulling to one side.
     rf"\b(pull\w*|tug\w*|veer\w*|drift\w*|dart\w*|wander\w*|yank\w*|jerk\w*)"

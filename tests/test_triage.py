@@ -259,3 +259,23 @@ def test_listed_routine_codes_keep_the_original_software_check():
     # "on the screen" still means software for the listed routine codes.
     rec = triage("HVAC_w003", "Heater is slow. No warning on screen.")
     assert rec.fix_path is FixPath.REMOTE_SOFTWARE_FIX
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "One small thing I noticed coming back down 50 is that the pedal goes further "
+        "down than it used to before the car really slows, and there's a faint grinding "
+        "when I come to a full stop.",
+        "the pedal goes further down than before",
+        "pedal has to go deeper before the car slows",
+        "a faint grinding when I come to a full stop",
+        "grinding sound as I come to a stop at the lights",
+    ],
+)
+def test_pedal_further_and_grinding_at_a_full_stop_are_safety_urgent(text):
+    assert triage("NONE", text).tag is UrgencyTag.SAFETY_URGENT
+
+
+def test_accelerator_pedal_further_is_not_safety():
+    assert triage("NONE", "I pressed the accelerator pedal further").tag is UrgencyTag.ROUTINE
