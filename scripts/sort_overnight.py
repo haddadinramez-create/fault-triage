@@ -187,7 +187,8 @@ def sort_rows(df: pd.DataFrame) -> Result:
                 raise ValueError(f"missing column(s): {', '.join(missing)}")
             code = _cell(row[columns["vehicle_alert_code"]])
             text = _cell(row[columns["message_text"]])
-            record = triage(code, text)
+            msg_id = _cell(row[columns["message_id"]]) if "message_id" in columns else None
+            record = triage(code, text, msg_id)
         except Exception as err:  # noqa: BLE001 - a bad row must never stop the run
             reason = _reason(err)
             log.warning("Rejected %s: %s", where, reason)

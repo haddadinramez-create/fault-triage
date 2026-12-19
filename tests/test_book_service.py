@@ -138,3 +138,29 @@ def test_sort_overnight_skips_slots_file_in_folder(tmp_path):
     result = so.sort_rows(so.read_input(files, skip_other_files=True))
     assert result.total == 12
     assert result.counts["rejected"] == 1
+
+
+def test_leftover_faults_are_booked_next_week(sorted_file):
+    faults, slots = bs.read_faults(sorted_file), bs.read_slots(SLOTS)
+    plan = bs.book_two_weeks(faults, slots)
+    assert plan.next_week["fault_id"].tolist() == ["M-4", "M-7"]
+    assert plan.next_week["slot_id"].str.endswith(bs.NEXT_WEEK_SUFFIX).all()
+    assert (plan.next_week["status"] == "assumed").all()
+    nw = plan.bookings[plan.bookings["week"] == bs.NEXT_WEEK]
+    first_this_week = slots["start"].min().normalize()
+    assert (pd.to_datetime(nw["slot_date"]) >= first_this_week + pd.Timedelta(days=7)).all()
+    to_book = faults[faults["tag"].isin(["safety_urgent", "soon", "routine"])]
+    assert set(plan.bookings["fault_id"]) == set(to_book["fault_id"])
+    assert plan.bookings["slot_id"].is_unique
+
+
+def test_next_week_slots_file_is_used(tmp_path, sorted_file):
+    nw = pd.read_csv(SLOTS)
+    nw["slot_id"] = nw["slot_id"] + "-REAL"
+    nw["slot_date"] = (pd.to_datetime(nw["slot_date"]) + pd.Timedelta(days=7)).dt.strftime("%Y-%m-%d")
+    path = tmp_path / "next.csv"
+    nw.to_csv(path, index=False)
+    plan = bs.book_two_weeks(
+        bs.read_faults(sorted_file), bs.read_slots(SLOTS), bs.read_slots(path)
+    )
+    assert plan.next_week["slot_id"].str.endswith("-REAL").all()

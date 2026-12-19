@@ -10,8 +10,8 @@ belong to its tag is rejected.
 | Tag | Meaning | Codes | Fix path |
 |---|---|---|---|
 | `safety_urgent` | Do not drive | ABS_w002, EPAS_w202, EPAS_a191, BRK_w003, BRK_a001, ESP_w003, or any message that mentions brakes or steering, by name or by symptom (see below) | `tow_same_day` |
-| `soon` | Drivable fault, such as a suspension clunk or a range drop | MSG-10037, MSG-10008, or a `message_text` that describes a drivable fault (suspension, clunk, range drop, reduced range) | `service_center_this_week` |
-| `routine` | Comfort or convenience item | HVAC_w003, CP_a004, UI_a004, WIP_w001 | Part: `mobile_tech_driveway`. Software (code starts with `UI_`, or the text is about the screen, an update or an app): `remote_software_fix` |
+| `soon` | Drivable fault, such as a suspension clunk or a range drop | MSG-10037, MSG-10008 (as alert code or message_id), or a `message_text` that describes a drivable fault (suspension, clunk, knock over bumps, range drop in any wording) | `service_center_this_week` |
+| `routine` | Comfort or convenience item, and every other message | HVAC_w003, CP_a004, UI_a004, WIP_w001, and any other code (NONE, blank, unlisted) that is not safety urgent or soon | Part: `mobile_tech_driveway`. Software: `remote_software_fix`. For the listed codes, software means the code starts with `UI_` or the text is about the screen, an update or an app. For any other code, it means the text is about the screen itself, an update, the app, the phone key, logging in, a password, pairing or the account. A screen mentioned only as where a warning shows ("no warning on screen") and the windscreen don't count |
 
 Brake and steering symptoms count even when the message never says "brake"
 or "steering". These include a pedal that feels soft, spongy, sinking or
@@ -25,9 +25,9 @@ gas pedal does not count.
 
 Rules are checked top to bottom and the first match wins, so brake or steering
 wording in `message_text` makes any code safety urgent. A code on none of the
-lists (including a blank code or `NONE`) gets no action: `triage()` returns
-`None`, unless the text mentions brakes or steering or describes a drivable
-fault.
+lists (including a blank code or `NONE`) is routine unless the text mentions
+brakes or steering or describes a drivable fault, so every message gets a fix
+path and a slot. `triage()` no longer returns `None`.
 
 ## Use
 
@@ -71,7 +71,7 @@ The output workbook has three sheets:
 | Sheet | Contents |
 |---|---|
 | `sorted` | Original columns plus `tag` and `fix_path`, safety urgent first, then soon, then routine |
-| `no action` | Rows that match no rule |
+| `no action` | Rows that match no rule (now always empty: every message gets a tag) |
 | `rejected` | Rows that failed validation, with `excel_row` and `reason` |
 | `missed safety` | Only when the input has a `hand_checked_safety_fault` column: rows marked TRUE there that the rules did not tag safety urgent |
 
@@ -83,8 +83,8 @@ up to the total:
 Total rows:     12
 Safety urgent:  4
 Soon:           2
-Routine:        3
-No action:      2
+Routine:        5
+No action:      0
 Rejected:       1
 ```
 
@@ -198,22 +198,24 @@ TAGS AND RULES (check them in this order; the first match wins)
    Fix path: Tow the vehicle the same day.
 
 2. SOON (drivable faults, such as a suspension clunk or a range drop)
-   - vehicle_alert_code is one of: MSG-10037, MSG-10008
-   - OR message_text describes a drivable fault, such as a suspension clunk
-     or a range drop.
+   - vehicle_alert_code or message_id is one of: MSG-10037, MSG-10008
+   - OR message_text describes a drivable fault, such as a suspension clunk,
+     a knock over bumps, or a range drop in any wording ("range has
+     dropped", "range estimate fell", "range is coming in short").
    Fix path: Book a service center visit this week.
 
-3. ROUTINE (comfort or convenience)
+3. ROUTINE (comfort or convenience, and everything else)
    - vehicle_alert_code is one of: HVAC_w003, CP_a004, UI_a004, WIP_w001
+   - OR the code is NONE, blank, or not listed above, and the message did
+     not match SAFETY URGENT or SOON. Every message gets a slot.
    Fix path:
-   - Software: the code starts with UI_, or the message_text is about the
-     screen, an update or an app. Fix it remotely.
+   - Software: fix it remotely. For the listed codes: the code starts with
+     UI_, or the message_text is about the screen, an update or an app. For
+     any other code: the message_text is about the screen itself, an update,
+     the app, the phone key, logging in, a password, pairing or the account.
+     A screen named only as where a warning shows ("no warning on screen",
+     "the screen says") or the windscreen does not count.
    - Everything else: send a mobile tech to the customer's driveway.
-
-4. NO ACTION
-   - The code is NONE, blank, or not listed above, and the message_text does
-     not mention brakes or steering or describe a drivable fault.
-     Do nothing with it.
 
 NOTES
 - The keyword and symptom check overrides the code. Any code whose text
@@ -228,7 +230,7 @@ in it, with a README.
 OUTPUT
 Do not return a table. Return a JSON array of records that validate against
 this Pydantic model. Tags and fix paths are fixed values: use only the strings
-below, exactly as written. Leave NO ACTION rows out of the array.
+below, exactly as written. Every row gets a record.
 
     from enum import Enum
     from pydantic import BaseModel, ConfigDict, Field
