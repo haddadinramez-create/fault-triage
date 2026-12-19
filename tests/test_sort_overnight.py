@@ -36,8 +36,8 @@ def test_summary_counts(output):
     for line in [
         "Safety urgent:  4",
         "Soon:           2",
-        "Routine:        3",
-        "No action:      2",
+        "Routine:        5",
+        "No action:      0",
         "Rejected:       1",
     ]:
         assert line in printed
@@ -67,12 +67,11 @@ def test_rejected_sheet_has_row_number_and_reason(output):
     assert rej["reason"][0] == "message_text: missing or blank"
 
 
-def test_no_action_sheet(output):
+def test_no_code_rows_are_routine_not_no_action(output):
     out, _ = output
-    assert pd.read_excel(out, sheet_name="no action")["VIN"].tolist() == [
-        "VIN005",
-        "VIN011",
-    ]
+    assert pd.read_excel(out, sheet_name="no action").empty
+    by_vin = pd.read_excel(out, sheet_name="sorted").set_index("VIN")
+    assert by_vin.loc[["VIN005", "VIN011"], "tag"].tolist() == ["routine", "routine"]
 
 
 def test_missing_column_rejects_every_row_without_stopping(tmp_path):

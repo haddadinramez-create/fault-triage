@@ -115,8 +115,9 @@ def test_codes_are_trimmed():
 
 
 @pytest.mark.parametrize("code", ["XYZ_w999", "NONE", "", None])
-def test_unlisted_code_without_keywords_gets_no_action(code):
-    assert triage(code, "Something odd") is None
+def test_unlisted_code_without_keywords_is_routine_mobile_tech(code):
+    rec = triage(code, "Something odd")
+    assert (rec.tag, rec.fix_path) == (UrgencyTag.ROUTINE, FixPath.MOBILE_TECH_DRIVEWAY)
 
 
 def test_missing_code_with_brake_text_is_recorded_as_none():
@@ -184,7 +185,7 @@ def test_indirect_brake_or_steering_symptoms_are_safety_urgent(text):
     ],
 )
 def test_unrelated_text_is_not_safety(text):
-    assert triage("XYZ_w999", text) is None
+    assert triage("XYZ_w999", text).tag is UrgencyTag.ROUTINE
 
 
 @pytest.mark.parametrize(
@@ -202,7 +203,8 @@ def test_overnight_batch_misses_are_safety_urgent(text):
 
 
 def test_stopped_working_is_not_a_stopping_problem():
-    assert triage("NONE", "The wiper motor hums but has not stopped working") is None
+    rec = triage("NONE", "The wiper motor hums but has not stopped working")
+    assert rec.tag is UrgencyTag.ROUTINE
 
 
 @pytest.mark.parametrize(
@@ -225,9 +227,35 @@ def test_overnight_batch_drivable_wording_is_soon(text):
 
 def test_soon_message_id_matches_without_code():
     assert triage("NONE", "Something feels off", "MSG-10008").tag is UrgencyTag.SOON
-    assert triage("NONE", "Something feels off", "MSG-99999") is None
+    assert triage("NONE", "Something feels off", "MSG-99999").tag is UrgencyTag.ROUTINE
 
 
 def test_knock_inside_dash_is_not_soon():
     rec = triage("HVAC_w003", "the heater fan rattles, like something is knocking inside the dash")
     assert rec.tag is UrgencyTag.ROUTINE
+
+
+@pytest.mark.parametrize(
+    "text, fix",
+    [
+        # No-code messages from the 16 November 2026 overnight batch.
+        ("The app keeps looping me back to the password screen", FixPath.REMOTE_SOFTWARE_FIX),
+        ("My phone key won't unlock the car in the garage", FixPath.REMOTE_SOFTWARE_FIX),
+        ("Phone key won't pair with the car since the update", FixPath.REMOTE_SOFTWARE_FIX),
+        ("The screen brightness keeps flickering at night", FixPath.REMOTE_SOFTWARE_FIX),
+        ("Driver wiper is skipping across the windscreen", FixPath.MOBILE_TECH_DRIVEWAY),
+        ("Wiper grinds when it parks. The blades still clear the screen fine.",
+         FixPath.MOBILE_TECH_DRIVEWAY),
+        ("Rear door handle sticks. No warning shown on screen.", FixPath.MOBILE_TECH_DRIVEWAY),
+        ("Rattle from the rear seat area over bumps", FixPath.MOBILE_TECH_DRIVEWAY),
+    ],
+)
+def test_no_code_messages_are_routine_with_a_fix_path(text, fix):
+    rec = triage("NONE", text)
+    assert (rec.tag, rec.fix_path) == (UrgencyTag.ROUTINE, fix)
+
+
+def test_listed_routine_codes_keep_the_original_software_check():
+    # "on the screen" still means software for the listed routine codes.
+    rec = triage("HVAC_w003", "Heater is slow. No warning on screen.")
+    assert rec.fix_path is FixPath.REMOTE_SOFTWARE_FIX

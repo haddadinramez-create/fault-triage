@@ -10,13 +10,14 @@ Rules are checked in order and the first match wins:
 2. Soon: the code or the message_id is in SOON_CODES, or message_text
    describes a drivable fault such as a suspension clunk or knock, or a range
    drop in any wording ("range has dropped", "range estimate fell").
-3. Routine: the code is in ROUTINE_CODES. A software problem gets a remote fix,
+3. Routine: everything else, including ROUTINE_CODES. A software problem gets a remote fix,
    anything else gets a mobile tech at the driveway. Software means the code
    starts with UI_, or the text is about the screen, an update or an app.
 
-A code in none of the lists (including a blank code or "NONE") gets no tag
-and no action: triage() returns None. The brake or steering check in rule 1
-still applies to those codes.
+A code in none of the lists (including a blank code or "NONE") that does not
+match rule 1 or 2 is routine too, so every message gets a fix path and a
+slot. Software wording also covers phone key, login, password, pairing and
+account problems.
 """
 
 import re
@@ -99,24 +100,43 @@ SOFTWARE_KEYWORDS = re.compile(
     r"(screen|\bupdat\w*|\bapps?\b)",
     re.IGNORECASE,
 )
+# Stricter software wording for messages whose code is on no list: the screen
+# itself (not the windscreen, and not "no warning on screen"), an update, the
+# app, the phone key, logging in, passwords, pairing or the account.
+UNLISTED_SOFTWARE_KEYWORDS = re.compile(
+    r"((?<!wind)screen|\bupdat\w*|\bapps?\b|phone\s+key|\blog\s*(in|out)\b|"
+    r"\blogging\b|password|sign(ed|ing)?\s+in\b|\bpair\w*|\baccount\b)",
+    re.IGNORECASE,
+)
 
 NO_CODE = "NONE"
 
 
+# Mentions of the screen as a place to read something ("no code on screen",
+# "the screen says one wheel is low"), or of wipers clearing the (wind)screen,
+# say nothing about a software problem.
+SCREEN_AS_PLACE = re.compile(
+    r"\b(on|from|in|via)\s+(the\s+)?(touch\s*)?screen\b|"
+    r"\bclear\w*\s+the\s+screen\b|"
+    r"\bscreen\s+(says|said|shows|showed|reads)\b|"
+    r"\b(on|in|from)\s+the\s+app\b",
+    re.IGNORECASE,
+)
+
+
 def _is_software(msg: FaultMessage) -> bool:
-    return msg.vehicle_alert_code.startswith(SOFTWARE_CODE_PREFIXES) or bool(
-        SOFTWARE_KEYWORDS.search(msg.message_text)
-    )
+    if msg.vehicle_alert_code.startswith(SOFTWARE_CODE_PREFIXES):
+        return True
+    if msg.vehicle_alert_code in ROUTINE_CODES:
+        return bool(SOFTWARE_KEYWORDS.search(msg.message_text))
+    text = SCREEN_AS_PLACE.sub(" ", msg.message_text)
+    return bool(UNLISTED_SOFTWARE_KEYWORDS.search(text))
 
 
 def triage(
     vehicle_alert_code: str | None, message_text: str, message_id: str | None = None
 ) -> TriagedFault | None:
-    """Return the triaged record for one fault message.
-
-    Returns None (no action) when the code matches no list and the text does
-    not mention brakes or steering.
-    """
+    """Return the triaged record for one fault message. Never returns None."""
     code_in = (vehicle_alert_code or "").strip() or NO_CODE
     msg = FaultMessage(vehicle_alert_code=code_in, message_text=message_text)
     code = msg.vehicle_alert_code
@@ -129,15 +149,15 @@ def triage(
         or DRIVABLE_KEYWORDS.search(msg.message_text)
     ):
         tag, fix = UrgencyTag.SOON, FixPath.SERVICE_CENTER_THIS_WEEK
-    elif code in ROUTINE_CODES:
+    else:
+        # ROUTINE_CODES, and also any other code (NONE, blank, unlisted):
+        # every message gets a fix path so that it can be booked.
         tag = UrgencyTag.ROUTINE
         fix = (
             FixPath.REMOTE_SOFTWARE_FIX
             if _is_software(msg)
             else FixPath.MOBILE_TECH_DRIVEWAY
         )
-    else:
-        return None
 
     return TriagedFault(
         vehicle_alert_code=code, message_text=msg.message_text, tag=tag, fix_path=fix
