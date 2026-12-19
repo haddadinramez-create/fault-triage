@@ -15,9 +15,9 @@ belong to its tag is rejected.
 
 Brake and steering symptoms count even when the message never says "brake"
 or "steering". These include a pedal that feels soft, spongy, sinking or
-goes to the floor, or grinds; pulling, tugging or veering to one side
+goes to the floor, goes further or deeper than it used to, or grinds; pulling, tugging or veering to one side
 (also "tugs a little" or "pulls gently"); taking longer to
-stop or not stopping; grinding, squealing or shuddering when stopping; a
+stop or not stopping; grinding, squealing or shuddering when stopping or coming to a (full) stop; a
 wheel that feels heavy, stiff, loose or hard to turn; and ABS, calipers,
 rotors or brake fluid. The patterns are in `SAFETY_SYMPTOMS` in
 `src/fault_triage/rules.py`. A pedal named as the accelerator, throttle or
@@ -188,10 +188,11 @@ TAGS AND RULES (check them in this order; the first match wins)
    - OR message_text mentions brakes or steering in any form (for example
      brake, brakes, braking, steer, steering). Ignore upper or lower case.
    - OR message_text describes a brake or steering symptom without naming
-     it. For example: the pedal feels soft or spongy or goes to the floor;
+     it. For example: the pedal feels soft or spongy, goes to the floor, or goes further down
+     than it used to;
      the car pulls or tugs to the left or right (as in "tugs to the left when
      stopping"); it takes longer to stop or won't stop; grinding or shuddering
-     when stopping; the wheel feels heavy, stiff or loose; ABS, calipers,
+     when stopping or coming to a full stop; the wheel feels heavy, stiff or loose; ABS, calipers,
      rotors or brake fluid. An accelerator or gas pedal does not count.
      When unsure whether text describes a brake or steering problem, choose
      SAFETY URGENT.
