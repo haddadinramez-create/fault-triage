@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+app = ["streamlit>=1.40"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fault_triage"]
