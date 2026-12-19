@@ -269,3 +269,26 @@ Example:
    "tag": "routine", "fix_path": "remote_software_fix"}
 ]
 ```
+
+## Morning Fault Queue app
+
+`app.py` is a Streamlit page for the start of the day:
+
+```
+pip install -e ".[app]"
+streamlit run app.py
+```
+
+It reads the newest `sorted_overnight*.xlsx` and `booked_service*.xlsx` in the
+repo folder or its `runs/` folder (or the folder you type in the sidebar), and
+shows one table per tag: safety urgent, then soon, then routine, each ordered
+by earliest booked slot. The sidebar filters by tag, slot date and fix path
+(tow, remote, mobile tech, service center). The header counts faults booked
+this week and next week. Rows in an assumed next-week slot (`slot_id` ending
+in `-NW`) are highlighted so you can check them against the real calendar.
+
+The "Add a fault message" form takes a message_id, vehicle_alert_code and
+message_text, runs them through `triage()`, and books the earliest open slot
+of the right type that no other booking is using and that doesn't clash with
+the same technician or bay. Added faults are saved to `queue_additions.csv`
+next to the booked_service file. The output workbooks are never changed.
