@@ -89,8 +89,8 @@ triage("NONE", "The pedal sinks before the car slows")
 
 ## API key
 
-Copy `.env.example` to `.env` and put your OpenRouter key in it
-(`OPENROUTER_API_KEY=...`). `.env` is git-ignored. Read the key with
+Create a file named `.env` in the repo folder with one line,
+`OPENROUTER_API_KEY=your-key`. `.env` is git-ignored. Read the key with
 `fault_triage.config.openrouter_api_key()`.
 
 ## Tests

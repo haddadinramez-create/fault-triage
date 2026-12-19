@@ -1,7 +1,7 @@
 """Settings read from the environment.
 
 Secrets live in a .env file in the repo's top folder, which git ignores.
-Copy .env.example to .env and put your key in it.
+Create .env with one line: OPENROUTER_API_KEY=your-key
 """
 
 import os
@@ -16,7 +16,7 @@ def openrouter_api_key() -> str:
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise RuntimeError(
-            "OPENROUTER_API_KEY is not set. Copy .env.example to .env "
-            "and put your OpenRouter key in it."
+            "OPENROUTER_API_KEY is not set. Create a .env file in the repo "
+            "folder with the line OPENROUTER_API_KEY=your-key."
         )
     return key
