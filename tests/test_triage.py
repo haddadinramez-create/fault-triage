@@ -203,3 +203,31 @@ def test_overnight_batch_misses_are_safety_urgent(text):
 
 def test_stopped_working_is_not_a_stopping_problem():
     assert triage("NONE", "The wiper motor hums but has not stopped working") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Range and knock phrasings from the 16 November 2026 overnight batch.
+        "Range has dropped a lot since the cold snap.",
+        "Range estimate has dropped quite a bit since the cold snap",
+        "the estimated range on my car dropped by about forty kilometres overnight",
+        "Owner reports estimated range fell sharply overnight after the cold snap",
+        "Owner says the range is coming in well short of what the car used to do",
+        "There is a bit of a knock from the back end when I go over speed bumps",
+    ],
+)
+def test_overnight_batch_drivable_wording_is_soon(text):
+    rec = triage("NONE", text)
+    assert rec.tag is UrgencyTag.SOON
+    assert rec.fix_path is FixPath.SERVICE_CENTER_THIS_WEEK
+
+
+def test_soon_message_id_matches_without_code():
+    assert triage("NONE", "Something feels off", "MSG-10008").tag is UrgencyTag.SOON
+    assert triage("NONE", "Something feels off", "MSG-99999") is None
+
+
+def test_knock_inside_dash_is_not_soon():
+    rec = triage("HVAC_w003", "the heater fan rattles, like something is knocking inside the dash")
+    assert rec.tag is UrgencyTag.ROUTINE

@@ -7,8 +7,9 @@ Rules are checked in order and the first match wins:
    describes a brake or steering symptom without naming it (see
    SAFETY_SYMPTOMS), such as "pedal feels soft" or "tugs to the left when
    stopping".
-2. Soon: the code is in SOON_CODES, or message_text describes a drivable
-   fault such as a suspension clunk or a range drop.
+2. Soon: the code or the message_id is in SOON_CODES, or message_text
+   describes a drivable fault such as a suspension clunk or knock, or a range
+   drop in any wording ("range has dropped", "range estimate fell").
 3. Routine: the code is in ROUTINE_CODES. A software problem gets a remote fix,
    anything else gets a mobile tech at the driveway. Software means the code
    starts with UI_, or the text is about the screen, an update or an app.
@@ -25,15 +26,24 @@ from .models import FaultMessage, FixPath, TriagedFault, UrgencyTag
 SAFETY_URGENT_CODES = frozenset(
     {"ABS_w002", "EPAS_w202", "EPAS_a191", "BRK_w003", "BRK_a001", "ESP_w003"}
 )
-# Drivable faults, such as a suspension clunk or a range drop.
+# Drivable faults, such as a suspension clunk or a range drop. These are
+# message_id values in the overnight batch, so triage() matches them against
+# both the alert code and the message_id.
 SOON_CODES = frozenset({"MSG-10037", "MSG-10008"})
 # Comfort or convenience items.
 ROUTINE_CODES = frozenset({"HVAC_w003", "CP_a004", "UI_a004", "WIP_w001"})
 
 # message_text wording for drivable faults.
 DRIVABLE_KEYWORDS = re.compile(
-    r"(suspension|clunk\w*|\brange\s+(drop\w*|loss|reduc\w*|decreas\w*)|"
-    r"(reduced|lower|lost)\s+range)",
+    r"(suspension|clunk\w*|"
+    # A knock over bumps is the suspension; a knock "inside the dash" is not.
+    r"\bknock\w*\b.{0,60}?\b(over|bumps?|potholes?|dips?)\b|"
+    r"\brange\s+(drop\w*|loss|reduc\w*|decreas\w*)|"
+    r"(reduced|lower|lost)\s+range|"
+    # "range has dropped", "range estimate fell sharply", "range is lower",
+    # "range is coming in well short", "range dropping faster".
+    r"\brange\b.{0,40}?\b(drop\w*|fell|fall\w*|lower|less|short|down|"
+    r"reduc\w*|decreas\w*))",
     re.IGNORECASE,
 )
 
@@ -99,7 +109,9 @@ def _is_software(msg: FaultMessage) -> bool:
     )
 
 
-def triage(vehicle_alert_code: str | None, message_text: str) -> TriagedFault | None:
+def triage(
+    vehicle_alert_code: str | None, message_text: str, message_id: str | None = None
+) -> TriagedFault | None:
     """Return the triaged record for one fault message.
 
     Returns None (no action) when the code matches no list and the text does
@@ -111,7 +123,11 @@ def triage(vehicle_alert_code: str | None, message_text: str) -> TriagedFault | 
 
     if code in SAFETY_URGENT_CODES or is_safety_text(msg.message_text):
         tag, fix = UrgencyTag.SAFETY_URGENT, FixPath.TOW_SAME_DAY
-    elif code in SOON_CODES or DRIVABLE_KEYWORDS.search(msg.message_text):
+    elif (
+        code in SOON_CODES
+        or (message_id or "").strip() in SOON_CODES
+        or DRIVABLE_KEYWORDS.search(msg.message_text)
+    ):
         tag, fix = UrgencyTag.SOON, FixPath.SERVICE_CENTER_THIS_WEEK
     elif code in ROUTINE_CODES:
         tag = UrgencyTag.ROUTINE

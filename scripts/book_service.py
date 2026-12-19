@@ -18,10 +18,17 @@ Booking rules:
 
 Within each group, the earliest received fault gets the earliest open slot. A
 slot is never used twice, and a technician or a physical bay is never booked
-into two slots that overlap. Faults that find no slot roll over to next week.
+into two slots that overlap.
+
+Faults that find no slot this week are booked into next week, so every fault
+with a fix path gets a slot. Next week's slots come from --next-week-slots
+when given. Otherwise they are this week's open slots copied 7 days later,
+with "-NW" added to each slot_id and status "assumed"; check those against
+the real calendar once it is out.
 
 The output workbook (booked_service.xlsx by default) has four sheets:
-bookings, next week, slots left, and report.
+bookings (with a week column), next week (the faults booked into next week),
+slots left, and report.
 """
 
 from __future__ import annotations
@@ -51,6 +58,10 @@ BOOKING_PLAN = [
     ("routine", "remote_software_fix", "remote_ota_or_diagnostic"),
     ("routine", "mobile_tech_driveway", "mobile_service_visit"),
 ]
+THIS_WEEK = "this week"
+NEXT_WEEK = "next week"
+NEXT_WEEK_SUFFIX = "-NW"
+
 # Bays that several technicians share at the same time, so overlaps are fine.
 SHARED_BAYS = {"REMOTE-DESK"}
 
@@ -268,6 +279,53 @@ def build_report(bookings, next_week, slots, slots_left) -> pd.DataFrame:
     return report
 
 
+def copy_to_next_week(slots: pd.DataFrame) -> pd.DataFrame:
+    """This week's open slots, 7 days later, as assumed next-week slots."""
+    shift = pd.Timedelta(days=7)
+    nw = slots.copy()
+    nw["slot_id"] = nw["slot_id"].astype(str) + NEXT_WEEK_SUFFIX
+    nw["start"] = nw["start"] + shift
+    nw["end"] = nw["end"] + shift
+    nw["slot_date"] = nw["start"].dt.strftime("%Y-%m-%d")
+    nw["status"] = "assumed"
+    return nw
+
+
+def book_two_weeks(
+    faults: pd.DataFrame, slots: pd.DataFrame, next_slots: pd.DataFrame | None = None
+) -> Plan:
+    """Book this week first, then book every leftover fault into next week."""
+    first = book(faults, slots)
+    bookings = first.bookings.assign(week=THIS_WEEK)
+    slots_left = first.slots_left.assign(week=THIS_WEEK)
+    next_booked = first.next_week.iloc[0:0]
+    if not first.next_week.empty:
+        if next_slots is None:
+            next_slots = copy_to_next_week(slots)
+        leftover = faults[faults["fault_id"].isin(first.next_week["fault_id"])]
+        second = book(leftover, next_slots)
+        if not second.next_week.empty:
+            ids = second.next_week["fault_id"].tolist()
+            raise RuntimeError(f"Not enough slots next week either for: {ids}")
+        next_booked = second.bookings.assign(week=NEXT_WEEK)
+        bookings = pd.concat([bookings, next_booked], ignore_index=True)
+        slots_left = pd.concat(
+            [slots_left, second.slots_left.assign(week=NEXT_WEEK)], ignore_index=True
+        )
+    to_book = {
+        fid
+        for t, f, _ in BOOKING_PLAN
+        for fid in faults.loc[(faults["tag"] == t) & (faults["fix_path"] == f), "fault_id"]
+    }
+    booked = set(bookings["fault_id"]) if not bookings.empty else set()
+    if to_book - booked:
+        raise AssertionError(f"Faults left unbooked: {sorted(to_book - booked)}")
+    report = first.report
+    report = report.rename(columns={"next_week": "booked_next_week"})
+    report.attrs = first.report.attrs
+    return Plan(bookings, next_booked.reset_index(drop=True), slots_left, report)
+
+
 # --- Output -----------------------------------------------------------------
 
 
@@ -283,11 +341,12 @@ def write_output(plan: Plan, path: Path) -> None:
 
 
 def summary(plan: Plan) -> str:
-    lines = ["Booked this week / next week, by fault type:"]
+    lines = ["Booked this week / booked next week, by fault type:"]
     for _, r in plan.report.iterrows():
         label = r["tag"] if r["tag"] == "TOTAL" else f"{r['tag']} ({r['fix_path']})"
         lines.append(
-            f"  {label:<45} {r['booked_this_week']:>4} booked  {r['next_week']:>4} next week"
+            f"  {label:<45} {r['booked_this_week']:>4} this week  "
+            f"{r['booked_next_week']:>4} next week"
         )
     lines.append("Slots by type (booked / open, left):")
     for _, r in plan.report.attrs["slots"].iterrows():
@@ -304,6 +363,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="output of sort_overnight.py (default: sorted_overnight.xlsx)")
     parser.add_argument("--slots", type=Path, default=None,
                         help='open service slots file (default: found in "Input file")')
+    parser.add_argument("--next-week-slots", type=Path, default=None,
+                        help="next week's open slots (default: this week's copied 7 days later)")
     parser.add_argument("-o", "--output", type=Path, default=DEFAULT_OUTPUT,
                         help="output workbook (default: booked_service.xlsx)")
     args = parser.parse_args(argv)
@@ -315,12 +376,19 @@ def main(argv: list[str] | None = None) -> int:
             raise FileNotFoundError(f"Sorted faults file not found: {args.sorted}")
         faults = read_faults(args.sorted)
         slots = read_slots(slots_path)
+        next_slots = read_slots(args.next_week_slots) if args.next_week_slots else None
     except (FileNotFoundError, ValueError) as err:
         log.error("%s", err)
         return 2
 
     log.info("Booking %d faults into %d open slots from %s", len(faults), len(slots), slots_path.name)
-    plan = book(faults, slots)
+    plan = book_two_weeks(faults, slots, next_slots)
+    if not plan.next_week.empty and next_slots is None:
+        log.warning(
+            "%d faults booked into next week using this week's slots copied 7 days "
+            "later (slot_id ends in %s); check them against next week's calendar",
+            len(plan.next_week), NEXT_WEEK_SUFFIX,
+        )
     write_output(plan, args.output)
     print(f"Wrote {args.output}")
     print(summary(plan))

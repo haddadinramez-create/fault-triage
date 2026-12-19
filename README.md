@@ -10,7 +10,7 @@ belong to its tag is rejected.
 | Tag | Meaning | Codes | Fix path |
 |---|---|---|---|
 | `safety_urgent` | Do not drive | ABS_w002, EPAS_w202, EPAS_a191, BRK_w003, BRK_a001, ESP_w003, or any message that mentions brakes or steering, by name or by symptom (see below) | `tow_same_day` |
-| `soon` | Drivable fault, such as a suspension clunk or a range drop | MSG-10037, MSG-10008, or a `message_text` that describes a drivable fault (suspension, clunk, range drop, reduced range) | `service_center_this_week` |
+| `soon` | Drivable fault, such as a suspension clunk or a range drop | MSG-10037, MSG-10008 (as alert code or message_id), or a `message_text` that describes a drivable fault (suspension, clunk, knock over bumps, range drop in any wording) | `service_center_this_week` |
 | `routine` | Comfort or convenience item | HVAC_w003, CP_a004, UI_a004, WIP_w001 | Part: `mobile_tech_driveway`. Software (code starts with `UI_`, or the text is about the screen, an update or an app): `remote_software_fix` |
 
 Brake and steering symptoms count even when the message never says "brake"
@@ -198,9 +198,10 @@ TAGS AND RULES (check them in this order; the first match wins)
    Fix path: Tow the vehicle the same day.
 
 2. SOON (drivable faults, such as a suspension clunk or a range drop)
-   - vehicle_alert_code is one of: MSG-10037, MSG-10008
-   - OR message_text describes a drivable fault, such as a suspension clunk
-     or a range drop.
+   - vehicle_alert_code or message_id is one of: MSG-10037, MSG-10008
+   - OR message_text describes a drivable fault, such as a suspension clunk,
+     a knock over bumps, or a range drop in any wording ("range has
+     dropped", "range estimate fell", "range is coming in short").
    Fix path: Book a service center visit this week.
 
 3. ROUTINE (comfort or convenience)
